@@ -49,7 +49,6 @@ class DuplexInputCapacity:
 class DuplexAppendPlan:
     prompt: dict[str, object]
     input_capacity: DuplexInputCapacity | None = None
-    # None retains the whole-snapshot fence for plugins without source provenance.
     history_sources: tuple[DuplexSourceRef, ...] | None = None
 
 
