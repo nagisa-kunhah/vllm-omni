@@ -1,0 +1,538 @@
+{
+  "performance": {
+    "wan": {
+      "iris_25f_704x1280": {
+        "num_frames": 25,
+        "latent_shape": [
+          1,
+          48,
+          7,
+          44,
+          80
+        ],
+        "groups": [
+          4,
+          3
+        ],
+        "median_s": 4.0754,
+        "fps": 6.13,
+        "runs_s": [
+          4.0844,
+          4.0754,
+          4.0635
+        ],
+        "measured_cache_bytes": 3215872000,
+        "declared_cache_bytes": null,
+        "peak_alloc_gib": 11.337,
+        "peak_reserved_gib": 16.834
+      },
+      "iris_97f_704x1280": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          44,
+          80
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 15.7355,
+        "fps": 6.16,
+        "runs_s": [
+          15.7355,
+          15.7373,
+          15.735
+        ],
+        "measured_cache_bytes": 3215872000,
+        "declared_cache_bytes": null,
+        "peak_alloc_gib": 11.711,
+        "peak_reserved_gib": 16.846
+      },
+      "synth_97f_480x832": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          30,
+          52
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 6.7922,
+        "fps": 14.28,
+        "runs_s": [
+          6.7983,
+          6.7889,
+          6.7922
+        ],
+        "measured_cache_bytes": 1425216000,
+        "declared_cache_bytes": null,
+        "peak_alloc_gib": 5.939,
+        "peak_reserved_gib": 8.104
+      },
+      "synth_97f_512x832": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          32,
+          52
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 7.2563,
+        "fps": 13.37,
+        "runs_s": [
+          7.2563,
+          7.2538,
+          7.2565
+        ],
+        "measured_cache_bytes": 1520230400,
+        "declared_cache_bytes": null,
+        "peak_alloc_gib": 6.246,
+        "peak_reserved_gib": 8.594
+      }
+    },
+    "fantasydecoder": {
+      "iris_25f_704x1280": {
+        "num_frames": 25,
+        "latent_shape": [
+          1,
+          48,
+          7,
+          44,
+          80
+        ],
+        "groups": [
+          4,
+          3
+        ],
+        "median_s": 0.9952,
+        "fps": 25.12,
+        "runs_s": [
+          0.9953,
+          0.9942,
+          0.9952
+        ],
+        "measured_cache_bytes": 78848000,
+        "declared_cache_bytes": 78848000,
+        "peak_alloc_gib": 3.925,
+        "peak_reserved_gib": 5.406
+      },
+      "iris_97f_704x1280": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          44,
+          80
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 4.1458,
+        "fps": 23.4,
+        "runs_s": [
+          4.1493,
+          4.1458,
+          4.1432
+        ],
+        "measured_cache_bytes": 78848000,
+        "declared_cache_bytes": 78848000,
+        "peak_alloc_gib": 4.662,
+        "peak_reserved_gib": 6.566
+      },
+      "synth_97f_480x832": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          30,
+          52
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 1.1718,
+        "fps": 82.78,
+        "runs_s": [
+          1.1762,
+          1.1718,
+          1.1712
+        ],
+        "measured_cache_bytes": 34944000,
+        "declared_cache_bytes": 34944000,
+        "peak_alloc_gib": 2.868,
+        "peak_reserved_gib": 3.645
+      },
+      "synth_97f_512x832": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          32,
+          52
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 1.2697,
+        "fps": 76.39,
+        "runs_s": [
+          1.273,
+          1.2662,
+          1.2697
+        ],
+        "measured_cache_bytes": 37273600,
+        "declared_cache_bytes": 37273600,
+        "peak_alloc_gib": 2.961,
+        "peak_reserved_gib": 3.764
+      }
+    },
+    "taew2_2": {
+      "iris_25f_704x1280": {
+        "num_frames": 25,
+        "latent_shape": [
+          1,
+          48,
+          7,
+          44,
+          80
+        ],
+        "groups": [
+          4,
+          3
+        ],
+        "median_s": 0.0248,
+        "fps": 1007.3,
+        "runs_s": [
+          0.0261,
+          0.0248,
+          0.0248
+        ],
+        "measured_cache_bytes": 37847040,
+        "declared_cache_bytes": 37847040,
+        "peak_alloc_gib": 0.435,
+        "peak_reserved_gib": 0.867
+      },
+      "iris_97f_704x1280": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          44,
+          80
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 0.0882,
+        "fps": 1100.39,
+        "runs_s": [
+          0.0901,
+          0.0882,
+          0.088
+        ],
+        "measured_cache_bytes": 37847040,
+        "declared_cache_bytes": 37847040,
+        "peak_alloc_gib": 1.072,
+        "peak_reserved_gib": 1.486
+      },
+      "synth_97f_480x832": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          30,
+          52
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 0.0532,
+        "fps": 1823.25,
+        "runs_s": [
+          0.0576,
+          0.0532,
+          0.053
+        ],
+        "measured_cache_bytes": 16773120,
+        "declared_cache_bytes": 16773120,
+        "peak_alloc_gib": 0.506,
+        "peak_reserved_gib": 0.697
+      },
+      "synth_97f_512x832": {
+        "num_frames": 97,
+        "latent_shape": [
+          1,
+          48,
+          25,
+          32,
+          52
+        ],
+        "groups": [
+          4,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "median_s": 0.0552,
+        "fps": 1756.22,
+        "runs_s": [
+          0.067,
+          0.0552,
+          0.0525
+        ],
+        "measured_cache_bytes": 17891328,
+        "declared_cache_bytes": 17891328,
+        "peak_alloc_gib": 0.538,
+        "peak_reserved_gib": 0.727
+      }
+    }
+  },
+  "replay_quality_tensor_level": {
+    "iris_25f_704x1280": {
+      "fantasy_vs_wan": {
+        "num_frames": 25,
+        "psnr_mean": 29.724,
+        "psnr_median": 29.589,
+        "psnr_min": 28.254,
+        "psnr_min_frame": 9,
+        "ssim_mean": 0.864,
+        "ssim_median": 0.8486,
+        "ssim_min": 0.7922,
+        "ssim_min_frame": 13,
+        "pearson_mean": 0.9804,
+        "pearson_min": 0.97256,
+        "mae_mean": 0.04293,
+        "max_abs": 1.36719,
+        "temporal_delta_diff_mean": 0.01111,
+        "temporal_delta_diff_max": 0.01707
+      },
+      "taew2_2_vs_wan": {
+        "num_frames": 25,
+        "psnr_mean": 24.918,
+        "psnr_median": 24.779,
+        "psnr_min": 23.187,
+        "psnr_min_frame": 3,
+        "ssim_mean": 0.6579,
+        "ssim_median": 0.6294,
+        "ssim_min": 0.5351,
+        "ssim_min_frame": 13,
+        "pearson_mean": 0.93985,
+        "pearson_min": 0.91353,
+        "mae_mean": 0.07675,
+        "max_abs": 1.72266,
+        "temporal_delta_diff_mean": 0.0088,
+        "temporal_delta_diff_max": 0.0236
+      },
+      "fantasy_vs_taew2_2": {
+        "num_frames": 25,
+        "psnr_mean": 25.84,
+        "psnr_median": 25.672,
+        "psnr_min": 23.971,
+        "psnr_min_frame": 7,
+        "ssim_mean": 0.6948,
+        "ssim_median": 0.672,
+        "ssim_min": 0.5755,
+        "ssim_min_frame": 9,
+        "pearson_mean": 0.95048,
+        "pearson_min": 0.92534,
+        "mae_mean": 0.06944,
+        "max_abs": 1.65234,
+        "temporal_delta_diff_mean": 0.00866,
+        "temporal_delta_diff_max": 0.02396
+      }
+    },
+    "iris_97f_704x1280": {
+      "fantasy_vs_wan": {
+        "num_frames": 97,
+        "psnr_mean": 29.609,
+        "psnr_median": 29.405,
+        "psnr_min": 26.789,
+        "psnr_min_frame": 73,
+        "ssim_mean": 0.8471,
+        "ssim_median": 0.836,
+        "ssim_min": 0.7615,
+        "ssim_min_frame": 73,
+        "pearson_mean": 0.97739,
+        "pearson_min": 0.95899,
+        "mae_mean": 0.0439,
+        "max_abs": 1.36719,
+        "temporal_delta_diff_mean": 0.01148,
+        "temporal_delta_diff_max": 0.01824
+      },
+      "taew2_2_vs_wan": {
+        "num_frames": 97,
+        "psnr_mean": 25.418,
+        "psnr_median": 24.904,
+        "psnr_min": 23.187,
+        "psnr_min_frame": 3,
+        "ssim_mean": 0.6685,
+        "ssim_median": 0.6418,
+        "ssim_min": 0.5351,
+        "ssim_min_frame": 13,
+        "pearson_mean": 0.93953,
+        "pearson_min": 0.91064,
+        "mae_mean": 0.07173,
+        "max_abs": 1.78906,
+        "temporal_delta_diff_mean": 0.01051,
+        "temporal_delta_diff_max": 0.02583
+      },
+      "fantasy_vs_taew2_2": {
+        "num_frames": 97,
+        "psnr_mean": 26.521,
+        "psnr_median": 25.99,
+        "psnr_min": 23.971,
+        "psnr_min_frame": 7,
+        "ssim_mean": 0.7144,
+        "ssim_median": 0.6948,
+        "ssim_min": 0.5755,
+        "ssim_min_frame": 9,
+        "pearson_mean": 0.9524,
+        "pearson_min": 0.92534,
+        "mae_mean": 0.06336,
+        "max_abs": 1.87109,
+        "temporal_delta_diff_mean": 0.00649,
+        "temporal_delta_diff_max": 0.02396
+      }
+    }
+  },
+  "multi_resolution_release_checks": [
+    {
+      "label": "480x832",
+      "latent_hw": [
+        30,
+        52
+      ],
+      "pixel_hw": [
+        480,
+        832
+      ],
+      "measured_cache_bytes": 34944000,
+      "declared_cache_bytes": 34944000,
+      "cache_exact_match": true,
+      "mismatch_guard_ok": true,
+      "delta_alloc_after_release_bytes": 479232
+    },
+    {
+      "label": "512x832",
+      "latent_hw": [
+        32,
+        52
+      ],
+      "pixel_hw": [
+        512,
+        832
+      ],
+      "measured_cache_bytes": 37273600,
+      "declared_cache_bytes": 37273600,
+      "cache_exact_match": true,
+      "mismatch_guard_ok": true,
+      "delta_alloc_after_release_bytes": 509440
+    },
+    {
+      "label": "704x1280",
+      "latent_hw": [
+        44,
+        80
+      ],
+      "pixel_hw": [
+        704,
+        1280
+      ],
+      "measured_cache_bytes": 78848000,
+      "declared_cache_bytes": 78848000,
+      "cache_exact_match": true,
+      "mismatch_guard_ok": true,
+      "delta_alloc_after_release_bytes": 1351680
+    },
+    {
+      "label": "480x832_again",
+      "latent_hw": [
+        30,
+        52
+      ],
+      "pixel_hw": [
+        480,
+        832
+      ],
+      "measured_cache_bytes": 34944000,
+      "declared_cache_bytes": 34944000,
+      "cache_exact_match": true,
+      "mismatch_guard_ok": true,
+      "delta_alloc_after_release_bytes": 479232
+    }
+  ]
+}
