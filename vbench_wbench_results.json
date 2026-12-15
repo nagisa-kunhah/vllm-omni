@@ -1,0 +1,450 @@
+{
+  "hardware": {
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+    "torch": "2.13.0+cu130",
+    "python": "3.12.3"
+  },
+  "evaluator_lock_sha256": "3944139af9027ddbb45f73bcaa14718405b77e15436f301df18b35a5bc16775c",
+  "replay_97_mp4_metrics": {
+    "fantasy_vs_wan": {
+      "psnr_mean": 29.6956,
+      "psnr_min": 27.2331,
+      "ssim_mean": 0.8349,
+      "ssim_min": 0.7645
+    },
+    "taew2_2_vs_wan": {
+      "psnr_mean": 25.5135,
+      "psnr_min": 23.3899,
+      "ssim_mean": 0.6667,
+      "ssim_min": 0.5426
+    }
+  },
+  "vbench": {
+    "status": "passed",
+    "suite": "vbench",
+    "dimensions": [
+      "subject_consistency",
+      "background_consistency",
+      "motion_smoothness",
+      "dynamic_degree",
+      "aesthetic_quality",
+      "imaging_quality",
+      "temporal_flickering"
+    ],
+    "scores": {
+      "replay_97_wan": {
+        "subject_consistency": 0.9428263700877627,
+        "background_consistency": 0.9207255045572916,
+        "motion_smoothness": 0.9754046445299928,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7259397506713867,
+        "imaging_quality": 0.7232232949168411,
+        "temporal_flickering": 0.9459782806097292
+      },
+      "replay_97_fantasy": {
+        "subject_consistency": 0.9413147264470657,
+        "background_consistency": 0.9075851440429688,
+        "motion_smoothness": 0.9799049840131168,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7211266756057739,
+        "imaging_quality": 0.7168736471589078,
+        "temporal_flickering": 0.9510978137745577
+      },
+      "replay_97_taew2_2": {
+        "subject_consistency": 0.934436115125815,
+        "background_consistency": 0.9013417561848959,
+        "motion_smoothness": 0.9716431534741274,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7071786522865295,
+        "imaging_quality": 0.7236375128362598,
+        "temporal_flickering": 0.9517079110239066
+      },
+      "redwood_4b_wan": {
+        "subject_consistency": 0.9583643339574337,
+        "background_consistency": 0.9253896077473959,
+        "motion_smoothness": 0.9750509487612221,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7441756129264832,
+        "imaging_quality": 0.730984584263393,
+        "temporal_flickering": 0.9434916290582395
+      },
+      "redwood_4b_fantasy": {
+        "subject_consistency": 0.956855454792579,
+        "background_consistency": 0.9117431640625,
+        "motion_smoothness": 0.9795025949068271,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7413672208786011,
+        "imaging_quality": 0.7299949490294165,
+        "temporal_flickering": 0.9488658830231311
+      },
+      "redwood_4b_taew2_2": {
+        "subject_consistency": 0.9501674131800731,
+        "background_consistency": 0.9185791015625,
+        "motion_smoothness": 0.970516167208331,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7174683809280396,
+        "imaging_quality": 0.7354402643320512,
+        "temporal_flickering": 0.949161200429879
+      },
+      "pan_3b_wan": {
+        "subject_consistency": 0.9574024594492383,
+        "background_consistency": 0.9158393012152778,
+        "motion_smoothness": 0.9748374391252187,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7337581515312195,
+        "imaging_quality": 0.7221005723283098,
+        "temporal_flickering": 0.9431691824221143
+      },
+      "pan_3b_fantasy": {
+        "subject_consistency": 0.9564980177415742,
+        "background_consistency": 0.9136759440104166,
+        "motion_smoothness": 0.9788517916669246,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7344867587089539,
+        "imaging_quality": 0.7234921305888408,
+        "temporal_flickering": 0.9482629102819106
+      },
+      "pan_3b_taew2_2": {
+        "subject_consistency": 0.9494040517343415,
+        "background_consistency": 0.9189046223958334,
+        "motion_smoothness": 0.9698695527966553,
+        "dynamic_degree": 1.0,
+        "aesthetic_quality": 0.7217914462089539,
+        "imaging_quality": 0.7292351985622096,
+        "temporal_flickering": 0.9483660716636508
+      },
+      "cars_3b_wan": {
+        "subject_consistency": 0.9972264319658279,
+        "background_consistency": 0.9883694118923612,
+        "motion_smoothness": 0.9967427299218956,
+        "dynamic_degree": 0.0,
+        "aesthetic_quality": 0.5658020973205566,
+        "imaging_quality": 0.7826133109427788,
+        "temporal_flickering": 0.9973221844317867
+      },
+      "cars_3b_fantasy": {
+        "subject_consistency": 0.9978605831662813,
+        "background_consistency": 0.9931301540798612,
+        "motion_smoothness": 0.9964873856969924,
+        "dynamic_degree": 0.0,
+        "aesthetic_quality": 0.5679466724395752,
+        "imaging_quality": 0.7820014726793444,
+        "temporal_flickering": 0.9971741311690386
+      },
+      "cars_3b_taew2_2": {
+        "subject_consistency": 0.9973356003562609,
+        "background_consistency": 0.99395751953125,
+        "motion_smoothness": 0.9962728716424096,
+        "dynamic_degree": 0.0,
+        "aesthetic_quality": 0.5707178115844727,
+        "imaging_quality": 0.784603465312236,
+        "temporal_flickering": 0.9968266003272113
+      }
+    },
+    "errors": [],
+    "native_provenance": {
+      "replay_97_wan": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 97,
+          "forward_batches": 4,
+          "max_forward_batch": 32
+        }
+      },
+      "replay_97_fantasy": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 97,
+          "forward_batches": 4,
+          "max_forward_batch": 32
+        }
+      },
+      "replay_97_taew2_2": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 97,
+          "forward_batches": 4,
+          "max_forward_batch": 32
+        }
+      },
+      "redwood_4b_wan": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 49,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "redwood_4b_fantasy": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 49,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "redwood_4b_taew2_2": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 49,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "pan_3b_wan": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 37,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "pan_3b_fantasy": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 37,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "pan_3b_taew2_2": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 37,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "cars_3b_wan": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 37,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "cars_3b_fantasy": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 37,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      },
+      "cars_3b_taew2_2": {
+        "background_clip_inference": {
+          "batch_size": 32,
+          "gradients": false,
+          "encoded_images": 37,
+          "forward_batches": 2,
+          "max_forward_batch": 32
+        }
+      }
+    },
+    "limitations": [],
+    "repo_revision": "fd18b3d055cb0fc6f066ca90fe2c3c8cbb698490",
+    "scope": "Reference-free custom-input scores on native scales; not an official benchmark total or quality approval.",
+    "mode": "custom_input",
+    "protocol": {
+      "sampling": "native evaluator defaults",
+      "background_clip_inference": {
+        "batch_size": 32,
+        "gradients": false,
+        "frame_selection": "unchanged native input population",
+        "adapter_sha256": "50f2eb39a106be0e1c0b3350aa4ee2eabce64523067f6ab2b11387265253fa25"
+      }
+    },
+    "log": "/workspace/eval11637/vbench_out/vbench-ms9mgo1g/evaluator.log",
+    "raw_result": "/workspace/eval11637/vbench_out/vbench-ms9mgo1g/worker_result.json",
+    "inputs": "/workspace/eval11637/vbench_out/vbench-ms9mgo1g/inputs.json",
+    "returncode": 0
+  },
+  "wbench": {
+    "status": "passed",
+    "suite": "wbench",
+    "dimensions": [
+      "aesthetic_quality",
+      "imaging_quality",
+      "temporal_flickering",
+      "dynamic_degree",
+      "motion_smoothness",
+      "hpsv3_quality"
+    ],
+    "scores": {
+      "replay_97_wan": {
+        "aesthetic_quality": 0.7175957973186786,
+        "imaging_quality": 0.6504750618567834,
+        "temporal_flickering": 0.9320919560451134,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9667806212636825,
+        "hpsv3_quality": 0.9619142960881013
+      },
+      "replay_97_fantasy": {
+        "aesthetic_quality": 0.7120094556074876,
+        "imaging_quality": 0.6512248112605168,
+        "temporal_flickering": 0.9362893796434589,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9703000138087269,
+        "hpsv3_quality": 0.9457067425447677
+      },
+      "replay_97_taew2_2": {
+        "aesthetic_quality": 0.7017715820899377,
+        "imaging_quality": 0.6557325392503005,
+        "temporal_flickering": 0.9360604304893344,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.963810874729316,
+        "hpsv3_quality": 0.9091559322456548
+      },
+      "redwood_4b_wan": {
+        "aesthetic_quality": 0.7228549684797013,
+        "imaging_quality": 0.6604136984688894,
+        "temporal_flickering": 0.9295409034280216,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.966992263910119,
+        "hpsv3_quality": 0.9728123869116158
+      },
+      "redwood_4b_fantasy": {
+        "aesthetic_quality": 0.7320957183837891,
+        "imaging_quality": 0.6623129381452288,
+        "temporal_flickering": 0.9340137780881396,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9700480043141061,
+        "hpsv3_quality": 0.9486704234966493
+      },
+      "redwood_4b_taew2_2": {
+        "aesthetic_quality": 0.7024593217032297,
+        "imaging_quality": 0.6695369938441685,
+        "temporal_flickering": 0.9340170168409161,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9620116837477599,
+        "hpsv3_quality": 0.9234751778642624
+      },
+      "pan_3b_wan": {
+        "aesthetic_quality": 0.711639814376831,
+        "imaging_quality": 0.6643743896484375,
+        "temporal_flickering": 0.9287489049574909,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9661673446882736,
+        "hpsv3_quality": 0.9806093369137534
+      },
+      "pan_3b_fantasy": {
+        "aesthetic_quality": 0.7261142635345459,
+        "imaging_quality": 0.6664164428710937,
+        "temporal_flickering": 0.9330967248654833,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9690304040896527,
+        "hpsv3_quality": 0.9559764762000652
+      },
+      "pan_3b_taew2_2": {
+        "aesthetic_quality": 0.6908958721160888,
+        "imaging_quality": 0.6717217254638672,
+        "temporal_flickering": 0.9333598940980201,
+        "dynamic_degree": 1.0,
+        "motion_smoothness": 0.9613880192471752,
+        "hpsv3_quality": 0.9335133366922911
+      },
+      "cars_3b_wan": {
+        "aesthetic_quality": 0.5677912330627441,
+        "imaging_quality": 0.7366815795898438,
+        "temporal_flickering": 0.9955484179889454,
+        "dynamic_degree": 0.0,
+        "motion_smoothness": 0.9965167692300935,
+        "hpsv3_quality": 0.6598881243279288
+      },
+      "cars_3b_fantasy": {
+        "aesthetic_quality": 0.5671607589721679,
+        "imaging_quality": 0.7398634796142577,
+        "temporal_flickering": 0.9952311024946325,
+        "dynamic_degree": 0.0,
+        "motion_smoothness": 0.9960420137912792,
+        "hpsv3_quality": 0.6494686268863044
+      },
+      "cars_3b_taew2_2": {
+        "aesthetic_quality": 0.5512599849700928,
+        "imaging_quality": 0.7413146209716797,
+        "temporal_flickering": 0.9948251850464764,
+        "dynamic_degree": 0.0,
+        "motion_smoothness": 0.9956214637823966,
+        "hpsv3_quality": 0.6601365126680189
+      }
+    },
+    "errors": [],
+    "native_provenance": {
+      "replay_97_wan": {
+        "dynamic_degree_backend": "raft"
+      },
+      "replay_97_fantasy": {
+        "dynamic_degree_backend": "raft"
+      },
+      "replay_97_taew2_2": {
+        "dynamic_degree_backend": "raft"
+      },
+      "redwood_4b_wan": {
+        "dynamic_degree_backend": "raft"
+      },
+      "redwood_4b_fantasy": {
+        "dynamic_degree_backend": "raft"
+      },
+      "redwood_4b_taew2_2": {
+        "dynamic_degree_backend": "raft"
+      },
+      "pan_3b_wan": {
+        "dynamic_degree_backend": "raft"
+      },
+      "pan_3b_fantasy": {
+        "dynamic_degree_backend": "raft"
+      },
+      "pan_3b_taew2_2": {
+        "dynamic_degree_backend": "raft"
+      },
+      "cars_3b_wan": {
+        "dynamic_degree_backend": "raft"
+      },
+      "cars_3b_fantasy": {
+        "dynamic_degree_backend": "raft"
+      },
+      "cars_3b_taew2_2": {
+        "dynamic_degree_backend": "raft"
+      }
+    },
+    "limitations": [
+      "WBench dynamic_degree may fall back from RAFT to Farneback. The effective backend is recorded when exposed by the evaluator, otherwise unknown; thresholds require calibration for that backend."
+    ],
+    "repo_revision": "fdd7e74c400d7b5f8310e07dd94c129eaf6c6f61",
+    "scope": "Reference-free custom-input scores on native scales; not an official benchmark total or quality approval.",
+    "mode": "video_quality",
+    "protocol": {
+      "sampling": "native evaluator defaults",
+      "dynamic_degree_backend": "raft"
+    },
+    "log": "/workspace/eval11637/wbench_out/wbench-exaavvf5/evaluator.log",
+    "raw_result": "/workspace/eval11637/wbench_out/wbench-exaavvf5/worker_result.json",
+    "inputs": "/workspace/eval11637/wbench_out/wbench-exaavvf5/inputs.json",
+    "returncode": 0
+  },
+  "video_sha256": {
+    "replay_97_wan": "7889f9c38615f17b3b10ed7ea1aa242fbb00d36ed4c76a9ffda36840a3468253",
+    "replay_97_fantasy": "1e8337e9d38b9d59faf49dbe803c8c43291b725c77193040faefdde6717d2bb9",
+    "replay_97_taew2_2": "7f81468658b9742e80f1344fb3962117f63dfdfae60657977b592975f0469e67",
+    "redwood_4b_wan": "1cfbef653170942ee993afc99d47b030047d46c92f1992624353d27abef901bb",
+    "redwood_4b_fantasy": "71b88a0af6d54dd6df6747322716e3988347a80b48804a4acd8499c8e379c8e9",
+    "redwood_4b_taew2_2": "fc8ee738b5e6c04995842e10bed15d3ecde505720312a01c97e432b84c6cc30a",
+    "pan_3b_wan": "b55da4045e8a3c9a94a8af52247e6ec267f0c893e37fdc207aeca0e5042eac27",
+    "pan_3b_fantasy": "72f519653940d19469fee7caf9fb9fd3f2392465efa995731f82955afcb7fd40",
+    "pan_3b_taew2_2": "81490c89cf47f6679aa777f5d5d9c450aea77d2849fcb6de19fbcda00894fd60",
+    "cars_3b_wan": "fca8228728578fce1f25d36dff693e9fd11721d3bb6725d67cffa42b7585858c",
+    "cars_3b_fantasy": "adb7e622d14e00d1d6ed821dea5a3cfbfdfedef444b249119c5df3e7c032f866",
+    "cars_3b_taew2_2": "68a5843ca1aad20f6e90e0d9942f898e7a6fb43e66f9c89f481098d003b2ba13"
+  }
+}
