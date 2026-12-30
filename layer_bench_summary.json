@@ -1,0 +1,134 @@
+[
+  {
+    "tokens": 256,
+    "mode": "baseline_ref_fp8",
+    "scope": "moe_mlp_only",
+    "peak_allocated_bytes": 954241536,
+    "p50_ms": 81.6522,
+    "mean_ms": 86.1855,
+    "min_ms": 71.1192,
+    "p100_ms": 119.5182,
+    "std_ms": 15.3273
+  },
+  {
+    "tokens": 256,
+    "mode": "baseline_ref_fp8",
+    "scope": "non_routed_ops",
+    "peak_allocated_bytes": 930513408,
+    "p50_ms": 0.7316,
+    "mean_ms": 0.7604,
+    "min_ms": 0.7004,
+    "p100_ms": 1.0476,
+    "std_ms": 0.0888
+  },
+  {
+    "tokens": 256,
+    "mode": "baseline_ref_fp8",
+    "scope": "full_Magi2MoELayer",
+    "peak_allocated_bytes": 955552256,
+    "p50_ms": 76.3774,
+    "mean_ms": 79.3449,
+    "min_ms": 71.8756,
+    "p100_ms": 100.0221,
+    "std_ms": 8.1217
+  },
+  {
+    "tokens": 256,
+    "mode": "candidate_triton_fp8",
+    "scope": "moe_mlp_only",
+    "peak_allocated_bytes": 939337728,
+    "p50_ms": 10.5119,
+    "mean_ms": 10.5433,
+    "min_ms": 9.7331,
+    "p100_ms": 11.8958,
+    "std_ms": 0.548
+  },
+  {
+    "tokens": 256,
+    "mode": "candidate_triton_fp8",
+    "scope": "non_routed_ops",
+    "peak_allocated_bytes": 930513408,
+    "p50_ms": 0.7756,
+    "mean_ms": 0.797,
+    "min_ms": 0.7567,
+    "p100_ms": 0.9471,
+    "std_ms": 0.0575
+  },
+  {
+    "tokens": 256,
+    "mode": "candidate_triton_fp8",
+    "scope": "full_Magi2MoELayer",
+    "peak_allocated_bytes": 940648448,
+    "p50_ms": 11.0166,
+    "mean_ms": 10.98,
+    "min_ms": 10.3308,
+    "p100_ms": 11.5282,
+    "std_ms": 0.3047
+  },
+  {
+    "tokens": 1024,
+    "mode": "baseline_ref_fp8",
+    "scope": "moe_mlp_only",
+    "peak_allocated_bytes": 992552448,
+    "p50_ms": 101.8592,
+    "mean_ms": 99.1637,
+    "min_ms": 70.7552,
+    "p100_ms": 146.0101,
+    "std_ms": 22.667
+  },
+  {
+    "tokens": 1024,
+    "mode": "baseline_ref_fp8",
+    "scope": "non_routed_ops",
+    "peak_allocated_bytes": 950195712,
+    "p50_ms": 1.9701,
+    "mean_ms": 1.9888,
+    "min_ms": 1.9395,
+    "p100_ms": 2.174,
+    "std_ms": 0.0545
+  },
+  {
+    "tokens": 1024,
+    "mode": "baseline_ref_fp8",
+    "scope": "full_Magi2MoELayer",
+    "peak_allocated_bytes": 997795328,
+    "p50_ms": 79.0067,
+    "mean_ms": 80.4861,
+    "min_ms": 74.1325,
+    "p100_ms": 87.7097,
+    "std_ms": 3.9967
+  },
+  {
+    "tokens": 1024,
+    "mode": "candidate_triton_fp8",
+    "scope": "moe_mlp_only",
+    "peak_allocated_bytes": 985095168,
+    "p50_ms": 10.9527,
+    "mean_ms": 10.9721,
+    "min_ms": 10.2738,
+    "p100_ms": 12.0125,
+    "std_ms": 0.5037
+  },
+  {
+    "tokens": 1024,
+    "mode": "candidate_triton_fp8",
+    "scope": "non_routed_ops",
+    "peak_allocated_bytes": 950195712,
+    "p50_ms": 2.392,
+    "mean_ms": 2.376,
+    "min_ms": 2.2303,
+    "p100_ms": 2.8611,
+    "std_ms": 0.1434
+  },
+  {
+    "tokens": 1024,
+    "mode": "candidate_triton_fp8",
+    "scope": "full_Magi2MoELayer",
+    "peak_allocated_bytes": 990338048,
+    "p50_ms": 13.078,
+    "mean_ms": 13.4174,
+    "min_ms": 12.5153,
+    "p100_ms": 14.6442,
+    "std_ms": 0.6927
+  }
+]
