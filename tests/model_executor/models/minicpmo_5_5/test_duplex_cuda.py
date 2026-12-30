@@ -218,3 +218,146 @@ def test_vision_graph_captures_and_replays_with_cpu_merger_sizes():
             assert eager is not None
             for got, want in zip(actual, eager, strict=True):
                 torch.testing.assert_close(got, want, rtol=0, atol=0)
+
+
+@hardware_test(res={"cuda": "L4"}, num_cards=1)
+def test_prefill_graph_two_append_canvas_kv_and_gdn_state_parity():
+    from vllm.forward_context import ForwardContext, get_forward_context, override_forward_context
+
+    from vllm_omni.model_executor.models.minicpmo_5_5.duplex.canvas import Canvas, apply_canvas_positions
+    from vllm_omni.model_executor.models.minicpmo_5_5.duplex.prefill import (
+        FlashAttentionMetadata,
+        GDNAttentionMetadata,
+        PrefillGraphs,
+    )
+
+    img_start, img_end = 101, 102
+    grid = (8, 8)
+    patch_tokens = 4
+    append1_ids = [1] * 200 + [img_start] + [9] * patch_tokens + [img_end] + [2] * 72
+    append2_ids = [3] * 40 + [img_start] + [9] * patch_tokens + [img_end] + [4] * 39
+    assert len(append1_ids) == 278
+    assert len(append2_ids) == 85
+
+    c1 = Canvas.build(0, 0, append1_ids, [grid], img_start, img_end)
+    c2 = Canvas.build(len(append1_ids), c1.delta, append2_ids, [grid], img_start, img_end)
+    pos_slices = (c1.slice(0, len(append1_ids)), c2.slice(len(append1_ids), len(append2_ids)))
+
+    dim = 16
+    num_slots = 512
+    num_state_lines = 4
+    rng = torch.Generator(device="cuda").manual_seed(123)
+    w_k = torch.randn(dim, dim, device="cuda", generator=rng) * 0.1
+    w_v = torch.randn(dim, dim, device="cuda", generator=rng) * 0.1
+    w_s = torch.randn(dim, dim, device="cuda", generator=rng) * 0.1
+
+    def make_state():
+        return (
+            torch.zeros(2, num_slots, dim, device="cuda"),
+            torch.zeros(num_state_lines, 4, dim, device="cuda"),
+            torch.zeros(num_state_lines, dim, dim, device="cuda"),
+        )
+
+    def make_model(kv_cache, conv_state, ssm_state):
+        def model(*, input_ids, positions, inputs_embeds):
+            fc = get_forward_context()
+            slots = fc.slot_mapping["attn"]
+            gmeta = fc.attn_metadata["gdn"]
+            sidx = gmeta.prefill_state_indices.to(torch.long)
+            pos_scale = positions.to(inputs_embeds.dtype).sum(dim=0, keepdim=True).T * 1e-3
+            x = inputs_embeds + pos_scale
+            k = x @ w_k
+            v = x @ w_v
+            kv_cache[0].index_copy_(0, slots, k)
+            kv_cache[1].index_copy_(0, slots, v)
+            has_init = gmeta.has_initial_state.to(x.dtype).view(1, 1, 1)
+            prev_ssm = ssm_state.index_select(0, sidx) * has_init
+            update = ((x.T @ (x @ w_s)) / x.shape[0]).unsqueeze(0)
+            new_ssm = prev_ssm * 0.9 + update
+            ssm_state.index_copy_(0, sidx, new_ssm)
+            conv_state.index_copy_(0, sidx, x[-4:].unsqueeze(0))
+            return x + (x @ new_ssm[0]) * 0.01
+
+        return model
+
+    def run_two_appends(graphs, kv_cache, conv_state, ssm_state, embeds_pair, slot_offset, state_line):
+        model = make_model(kv_cache, conv_state, ssm_state)
+        outs = []
+        pos_out = []
+        slot_out = []
+        cursor = 0
+        for step_idx, (embeds, canvas_slice) in enumerate(zip(embeds_pair, pos_slices, strict=True)):
+            t = len(embeds)
+            positions = torch.zeros((3, t), dtype=torch.long, device="cuda")
+            apply_canvas_positions(positions, [{"canvas_positions": canvas_slice}], [t])
+            slots = torch.arange(slot_offset + cursor, slot_offset + cursor + t, dtype=torch.long, device="cuda")
+            cursor += t
+            flash = FlashAttentionMetadata(
+                num_actual_tokens=t,
+                max_query_len=t,
+                max_seq_len=cursor,
+                max_dcp_context_kv_len=0,
+                query_start_loc=torch.tensor([0, t], dtype=torch.int32, device="cuda"),
+                seq_lens=torch.tensor([cursor], dtype=torch.int32, device="cuda"),
+                block_table=torch.zeros((1, 32), dtype=torch.int32, device="cuda"),
+                slot_mapping=slots,
+            )
+            gdn = GDNAttentionMetadata(
+                num_prefills=1,
+                num_prefill_tokens=t,
+                num_decodes=0,
+                num_decode_tokens=0,
+                num_spec_decodes=0,
+                num_spec_decode_tokens=0,
+                num_actual_tokens=t,
+                has_initial_state=torch.tensor([step_idx > 0], dtype=torch.bool, device="cuda"),
+                prefill_state_indices=torch.tensor([state_line], dtype=torch.int32, device="cuda"),
+            )
+            ctx = ForwardContext(
+                no_compile_layers={},
+                attn_metadata={"attn": flash, "gdn": gdn},
+                slot_mapping={"attn": slots},
+            )
+            with override_forward_context(ctx):
+                if graphs is not None:
+                    out = graphs.run(model, embeds, positions, [t])
+                    assert out is not None
+                else:
+                    out = model(input_ids=None, positions=positions, inputs_embeds=embeds)
+            outs.append(out.clone())
+            pos_out.append(positions.clone())
+            slot_out.append(slots.clone())
+        return outs, pos_out, slot_out
+
+    graphs = PrefillGraphs(32768)
+    g_kv, g_conv, g_ssm = make_state()
+    for warm_i in range(3):
+        warm_pair = (
+            torch.randn(278, dim, device="cuda", generator=rng),
+            torch.randn(85, dim, device="cuda", generator=rng),
+        )
+        run_two_appends(graphs, g_kv, g_conv, g_ssm, warm_pair, slot_offset=0, state_line=warm_i % 2)
+    assert graphs.stats()["captures"] == 2
+    assert graphs.stats()["cached_graphs"] == 2
+
+    target_pair = (
+        torch.randn(278, dim, device="cuda", generator=rng),
+        torch.randn(85, dim, device="cuda", generator=rng),
+    )
+    g_kv.zero_()
+    g_conv.zero_()
+    g_ssm.zero_()
+    g_outs, g_pos, g_slots = run_two_appends(graphs, g_kv, g_conv, g_ssm, target_pair, slot_offset=64, state_line=2)
+    assert graphs.stats()["replays"] == 2
+
+    e_kv, e_conv, e_ssm = make_state()
+    e_outs, e_pos, e_slots = run_two_appends(None, e_kv, e_conv, e_ssm, target_pair, slot_offset=64, state_line=2)
+
+    for idx in range(2):
+        assert torch.equal(g_pos[idx], e_pos[idx])
+        assert torch.equal(g_slots[idx], e_slots[idx])
+        torch.testing.assert_close(g_outs[idx], e_outs[idx], rtol=1e-5, atol=1e-5)
+    all_slots = torch.cat(e_slots)
+    torch.testing.assert_close(g_kv[:, all_slots], e_kv[:, all_slots], rtol=1e-5, atol=1e-5)
+    torch.testing.assert_close(g_conv[2], e_conv[2], rtol=1e-5, atol=1e-5)
+    torch.testing.assert_close(g_ssm[2], e_ssm[2], rtol=1e-5, atol=1e-5)
