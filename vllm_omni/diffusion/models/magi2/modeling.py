@@ -1027,6 +1027,18 @@ class Magi2MultiHeadMoE(nn.Module):
         """Weighted sum of every token's routed experts."""
 
         if self._use_routed_kernels(x):
+            if self.W_gate_up.dtype == torch.float8_e4m3fn:
+                from .layers.cuda.moe_kernels import routed_experts_fp8
+
+                return routed_experts_fp8(
+                    x,
+                    probs,
+                    ids,
+                    self.W_gate_up,
+                    self.W_down,
+                    self.W_gate_up_scale,
+                    self.W_down_scale,
+                )
             from .layers.cuda.moe_kernels import routed_experts_bf16
 
             return routed_experts_bf16(x, probs, ids, self.W_gate_up, self.W_down)
@@ -1055,15 +1067,22 @@ class Magi2MultiHeadMoE(nn.Module):
         keeps the loop, whose arithmetic is the reference's.
         """
 
+        is_fp8 = self.W_gate_up.dtype == torch.float8_e4m3fn
         if (
             not _optimized_kernels_enabled(x)
-            or x.shape[0] < _ROUTED_KERNEL_MIN_TOKENS
+            or (not is_fp8 and x.shape[0] < _ROUTED_KERNEL_MIN_TOKENS)
             or self.head_start + self.local_heads > self.head_stop
         ):
             return False
         from .layers.cuda.moe_kernels import routed_experts_supported
 
-        return routed_experts_supported(x, self.W_gate_up, self.W_down)
+        return routed_experts_supported(
+            x,
+            self.W_gate_up,
+            self.W_down,
+            getattr(self, "W_gate_up_scale", None),
+            getattr(self, "W_down_scale", None),
+        )
 
     def _experts_reference(self, x: torch.Tensor, probs: torch.Tensor, ids: torch.Tensor) -> torch.Tensor:
         """The reference arithmetic: one GEMM chain per expert, routes summed in sorted order."""

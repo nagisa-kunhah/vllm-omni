@@ -48,14 +48,24 @@ def _heads(tokens: int, seed: int = 1) -> torch.Tensor:
     return torch.randn(tokens, _HEADS, _D_HEAD, generator=generator).to(torch.bfloat16).cuda()
 
 
-def _exact(moe: Magi2MultiHeadMoE, x: torch.Tensor, probs: torch.Tensor, ids: torch.Tensor) -> torch.Tensor:
-    """The routed experts of the BF16 weights and inputs, in FP64."""
+def _exact(
+    moe: Magi2MultiHeadMoE,
+    x: torch.Tensor,
+    probs: torch.Tensor,
+    ids: torch.Tensor,
+    *,
+    w_gate_up: torch.Tensor | None = None,
+    w_down: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """The routed experts of the weights and inputs, in FP64."""
 
     f = moe.d_expert
+    all_gate_up = moe.W_gate_up if w_gate_up is None else w_gate_up
+    all_down = moe.W_down if w_down is None else w_down
     out = torch.zeros(x.shape, dtype=torch.float64, device=x.device)
     for head in range(moe.local_heads):
         bank = slice(head * moe.num_experts, (head + 1) * moe.num_experts)
-        gate_up, down = moe.W_gate_up[bank].double(), moe.W_down[bank].double()
+        gate_up, down = all_gate_up[bank].double(), all_down[bank].double()
         inputs = x[:, head].double()
         for route in range(moe.top_k):
             expert = ids[head, :, route]
@@ -101,9 +111,9 @@ def test_routed_kernels_are_at_least_as_accurate_as_the_expert_loop(tokens):
 
 
 @hardware_test(res=_CUDA, num_cards=1)
-def test_native_fp8_experts_use_dequantized_weights(monkeypatch):
+def test_native_fp8_experts_use_fused_kernel_and_respect_determinism(monkeypatch):
     moe, x = _moe(), _heads(137)
-    monkeypatch.setattr(modeling_module, "_ROUTED_KERNEL_MIN_TOKENS", 1)
+    monkeypatch.setattr(modeling_module.execution_policy, "deterministic", lambda: False)
     config = Magi2MoEConfig(
         num_heads=_HEADS, num_experts=_EXPERTS, top_k=_TOP_K, expert_intermediate_size=_D_EXPERT, online_fp8=True
     )
@@ -116,9 +126,160 @@ def test_native_fp8_experts_use_dequantized_weights(monkeypatch):
             scale = getattr(quantized, f"{name}_scale")
             load_fp8_bank(packed, scale, weight)
             weight.copy_(packed.float() * scale[..., None])
-        assert not quantized._use_routed_kernels(x)
+        assert quantized._use_routed_kernels(x)
         actual = quantized._experts(x, probs, ids)
+        direct = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+        )
+        assert torch.equal(actual, direct)
+        exact_fp8 = _exact(
+            moe,
+            x,
+            probs,
+            ids,
+            w_gate_up=quantized.W_gate_up.double() * quantized.W_gate_up_scale[..., None].double(),
+            w_down=quantized.W_down.double() * quantized.W_down_scale[..., None].double(),
+        )
+        loop = quantized._experts_reference(x, probs, ids)
+        fused_error, loop_error = _relative_error(actual, exact_fp8), _relative_error(loop, exact_fp8)
+        assert fused_error < 3e-3
+        assert fused_error <= loop_error * 1.02
         assert _relative_error(actual, _exact(moe, x, probs, ids)) < 0.01
+
+        with monkeypatch.context() as patch:
+            patch.setattr(modeling_module.execution_policy, "deterministic", lambda: True)
+            assert not quantized._use_routed_kernels(x)
+            previous = torch.are_deterministic_algorithms_enabled()
+            warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+            torch.use_deterministic_algorithms(True)
+            try:
+                assert torch.equal(quantized._experts(x, probs, ids), quantized._experts_reference(x, probs, ids))
+            finally:
+                torch.use_deterministic_algorithms(previous, warn_only=warn_only)
+
+
+@hardware_test(res=_CUDA, num_cards=1)
+def test_routed_fp8_kernels_chunk_empty_and_strided_scales():
+    moe, x = _moe(), _heads(700)
+    config = Magi2MoEConfig(
+        num_heads=_HEADS, num_experts=_EXPERTS, top_k=_TOP_K, expert_intermediate_size=_D_EXPERT, online_fp8=True
+    )
+    quantized = Magi2MultiHeadMoE(_HEADS * _D_HEAD, config, ep_group=moe.ep_group).cuda().eval()
+    with torch.inference_mode():
+        probs, ids = moe._route(x)
+        for name in ("W_gate_up", "W_down"):
+            load_fp8_bank(getattr(quantized, name), getattr(quantized, f"{name}_scale"), getattr(moe, name))
+        whole = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+        )
+        bytes_per_token = _HEADS * _TOP_K * _D_EXPERT * 2
+        chunked = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+            max_intermediate_bytes=97 * bytes_per_token,
+        )
+        assert torch.equal(whole, chunked)
+
+        gu_scale_strided = torch.stack(
+            [quantized.W_gate_up_scale, torch.zeros_like(quantized.W_gate_up_scale)], dim=-1
+        )[..., 0]
+        down_scale_strided = torch.stack([quantized.W_down_scale, torch.zeros_like(quantized.W_down_scale)], dim=-1)[
+            ..., 0
+        ]
+        assert not gu_scale_strided.is_contiguous() and not down_scale_strided.is_contiguous()
+        strided = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            gu_scale_strided,
+            down_scale_strided,
+        )
+        assert torch.equal(whole, strided)
+
+        empty_x = x[:0]
+        empty = kernels.routed_experts_fp8(
+            empty_x,
+            probs[:, :0],
+            ids[:, :0],
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+        )
+        assert empty.shape == empty_x.shape and empty.dtype == empty_x.dtype
+
+
+@hardware_test(res=_CUDA, num_cards=1)
+def test_routed_fp8_kernels_fall_back_to_a_smaller_tile(monkeypatch):
+    moe, x = _moe(), _heads(300)
+    config = Magi2MoEConfig(
+        num_heads=_HEADS, num_experts=_EXPERTS, top_k=_TOP_K, expert_intermediate_size=_D_EXPERT, online_fp8=True
+    )
+    quantized = Magi2MultiHeadMoE(_HEADS * _D_HEAD, config, ep_group=moe.ep_group).cuda().eval()
+    launch, attempts = kernels._launch, []
+
+    def reject_first_tile(*args):
+        attempts.append(args[-1])
+        if args[-1] == kernels._TILE_CANDIDATES[0]:
+            raise kernels.triton.runtime.errors.OutOfResources(528, 512, "shared memory")
+        return launch(*args)
+
+    with torch.inference_mode():
+        probs, ids = moe._route(x)
+        for name in ("W_gate_up", "W_down"):
+            load_fp8_bank(getattr(quantized, name), getattr(quantized, f"{name}_scale"), getattr(moe, name))
+        expected = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+        )
+        monkeypatch.setattr(kernels, "_RESOLVED_TILES", {})
+        monkeypatch.setattr(kernels, "_launch", reject_first_tile)
+        first = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+        )
+        second = kernels.routed_experts_fp8(
+            x,
+            probs,
+            ids,
+            quantized.W_gate_up,
+            quantized.W_down,
+            quantized.W_gate_up_scale,
+            quantized.W_down_scale,
+        )
+
+    assert attempts == [kernels._TILE_CANDIDATES[0], kernels._TILE_CANDIDATES[1], kernels._TILE_CANDIDATES[1]]
+    torch.testing.assert_close(first.float(), expected.float(), atol=2e-2, rtol=2e-2)
+    assert torch.equal(first, second)
 
 
 @hardware_test(res=_CUDA, num_cards=1)
@@ -330,6 +491,25 @@ def test_kernels_decline_layouts_they_do_not_run():
     assert not mhc_kernels.mhc_kernels_supported(_bf16(5, 3, 12))
     assert not mhc_kernels.mhc_kernels_supported(_bf16(5, 4, 12).float())
     assert not kernels.routed_experts_supported(_bf16(5, 2, 96), _bf16(4, 512, 96), _bf16(4, 96, 256))
+    fp8_x = _bf16(5, 2, 128)
+    fp8_gu = _bf16(4, 512, 128).to(torch.float8_e4m3fn)
+    fp8_down = _bf16(4, 128, 256).to(torch.float8_e4m3fn)
+    gu_scale = _fp32(4, 512)
+    down_scale = _fp32(4, 128)
+    assert kernels.routed_experts_supported(fp8_x, fp8_gu, fp8_down, gu_scale, down_scale)
+    assert not kernels.routed_experts_supported(fp8_x, fp8_gu, fp8_down)
+    assert not kernels.routed_experts_supported(fp8_x, _bf16(4, 512, 128), _bf16(4, 128, 256), gu_scale, down_scale)
+    assert not kernels.routed_experts_supported(fp8_x, fp8_gu, fp8_down, gu_scale.bfloat16(), down_scale)
+    assert not kernels.routed_experts_supported(fp8_x, fp8_gu, fp8_down, _fp32(4, 4, 1), down_scale)
+    assert not kernels.routed_experts_supported(fp8_x, fp8_gu, fp8_down, gu_scale.cpu(), down_scale)
+    assert not kernels.routed_experts_supported(fp8_x, fp8_gu, _bf16(4, 128, 256), gu_scale, down_scale)
+    assert not kernels.routed_experts_supported(
+        _bf16(5, 2, 96),
+        _bf16(4, 512, 96).to(torch.float8_e4m3fn),
+        _bf16(4, 96, 256).to(torch.float8_e4m3fn),
+        _fp32(4, 512),
+        _fp32(4, 96),
+    )
 
 
 @hardware_test(res=_CUDA, num_cards=1)
@@ -410,6 +590,70 @@ def test_fused_kernels_keep_the_model_output_and_deterministic_mode_keeps_the_re
     spread = ((eager.cpu() - reference).norm() / reference.norm()).item()
     for output in (fused, unfused):
         assert ((output - eager).norm() / eager.norm()).item() <= max(2 * spread, 0.05)
+
+
+@hardware_test(res=_CUDA, num_cards=1)
+def test_online_fp8_transformer_dispatches_routed_fp8_kernel(monkeypatch):
+    from vllm_omni.diffusion.models.magi2.configuration import Magi2Config
+
+    base_config = Magi2Config(
+        num_layers=4,
+        hidden_size=128,
+        head_dim=32,
+        num_heads_q=4,
+        num_heads_kv=2,
+        video_in_channels=48,
+        audio_in_channels=64,
+        text_in_channels=40,
+        intermediate_size=128,
+        multimodal_layers=(0, 3),
+        num_streams=4,
+        moe=Magi2MoEConfig(
+            num_heads=1,
+            num_experts=4,
+            top_k=2,
+            route_scale=5.16,
+            layers=(1, 2),
+            expert_intermediate_size=128,
+            shared_expert_intermediate_size=128,
+            modality_specific_expert_intermediate_size=128,
+            split_merge_intermediate_size=128,
+        ),
+    )
+    fp8_config = Magi2Config(
+        **{
+            **base_config.__dict__,
+            "moe": Magi2MoEConfig(**{**base_config.moe.__dict__, "online_fp8": True}),
+        }
+    )
+    source = Magi2Transformer(base_config).eval()
+    _initialize(source)
+    model = Magi2Transformer(fp8_config).cuda().eval()
+    with torch.inference_mode():
+        model.load_weights(source.state_dict().items())
+
+        x, text, coords, modality, time_features, valid = _inputs(width=128)
+        args = [tensor.cuda() for tensor in (x, text, coords, modality, time_features)]
+
+        calls = 0
+        original = kernels.routed_experts_fp8
+
+        def track(*call_args, **call_kwargs):
+            nonlocal calls
+            calls += 1
+            return original(*call_args, **call_kwargs)
+
+        monkeypatch.setattr(kernels, "routed_experts_fp8", track)
+        monkeypatch.setattr(modeling_module.execution_policy, "deterministic", lambda: False)
+        fused = model(*args, valid)
+        assert calls == len(fp8_config.moe.layers)
+
+        monkeypatch.setattr(modeling_module.execution_policy, "deterministic", lambda: True)
+        reference = model(*args, valid)
+        assert calls == len(fp8_config.moe.layers)
+
+    assert torch.isfinite(fused).all()
+    assert ((fused - reference).norm() / reference.norm()).item() < 0.05
 
 
 @hardware_test(res=_CUDA, num_cards=1)
