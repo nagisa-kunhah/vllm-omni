@@ -9,16 +9,18 @@ The released checkpoint stores each expert's gate rows before its up rows
 (``W_gate_up [experts, 2 * F, D]``) and the down projection as ``W_down
 [experts, D, F]``. The MAGI-2 Preview kernels in ``fused_moe_kernels`` read
 gate / up as interleaved row pairs, which would need a second copy of the
-largest weights of the model; these kernels read the released layout in place.
+largest weights of the model; these kernels read the released layout in place
+for both BF16 and per-row FP8 E4M3 weights with BF16 activations.
 
-Both are the BF16 grouped GEMM adapted from SGLang's Apache-2.0 implementation
+Both are the grouped GEMM adapted from SGLang's Apache-2.0 implementation
 at ``d533d3bf464d280f180e18d4d396e613a5998502`` (see ``fused_moe_kernels``).
 
 Numerics, compared with the per-expert reference loop of the model: the gate
 and up GEMMs keep their FP32 accumulators through SwiGLU7 instead of rounding
-them to BF16 first, and each route is weighted and summed over a token's
-routes in FP32 before the one BF16 rounding of the output. The result is not
-bit-identical to the reference loop; it is closer to the exact value.
+them to BF16 first, per-row FP8 scales are applied to the FP32 accumulators
+without materializing BF16 weights, and each route is weighted and summed over
+a token's routes in FP32 before the one BF16 rounding of the output. The result
+is not bit-identical to the reference loop; it is closer to the exact value.
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ _TILE_CANDIDATES: tuple[tuple[int, int, int, int, int, int], ...] = (
     (64, 32, 128, 32, 4, 3),
     (64, 32, 64, 32, 4, 2),
 )
-_RESOLVED_TILES: dict[tuple[torch.device, int, int], tuple[int, int, int, int, int, int]] = {}
+_RESOLVED_TILES: dict[tuple[torch.device, int, int, torch.dtype], tuple[int, int, int, int, int, int]] = {}
 
 # The gate/up output ``[routes, F]`` is the largest temporary. Tokens are
 # processed in chunks that keep it under this size.
@@ -72,6 +74,7 @@ def _grouped_pid(pid, EM, N, BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, GROUP
 def _routed_gate_up_kernel(
     a_ptr,
     b_ptr,
+    scale_ptr,
     c_ptr,
     sorted_route_ids_ptr,
     expert_ids_ptr,
@@ -85,6 +88,8 @@ def _routed_gate_up_kernel(
     stride_be,
     stride_bn,
     stride_bk,
+    stride_se,
+    stride_sn,
     stride_cm,
     stride_cn,
     BLOCK_M: tl.constexpr,
@@ -93,11 +98,15 @@ def _routed_gate_up_kernel(
     GROUP_M: tl.constexpr,
     top_k: tl.constexpr,
     precise_exp: tl.constexpr,
+    is_fp8: tl.constexpr,
 ):
     """``C[route] = bf16(swiglu7(A[route // top_k] @ gate^T, A[route // top_k] @ up^T))``.
 
     ``B`` is ``[experts, 2 * F, K]``: the gate rows, then the up rows. Both
-    GEMMs accumulate in FP32 and stay FP32 through the activation.
+    GEMMs accumulate in FP32 and stay FP32 through the activation. When
+    ``is_fp8`` is set, E4M3 weight tiles are cast to BF16 in registers and each
+    FP32 accumulator column is multiplied by its per-row weight scale before
+    SwiGLU7.
     """
 
     pid_m, pid_n = _grouped_pid(tl.program_id(axis=0), EM, F, BLOCK_M, BLOCK_N, GROUP_M)
@@ -118,11 +127,19 @@ def _routed_gate_up_kernel(
         a = tl.load(a_ptrs, mask=route_mask[:, None], other=0.0)
         gate_w = tl.load(gate_ptrs)
         up_w = tl.load(up_ptrs)
+        if is_fp8:
+            gate_w = gate_w.to(tl.bfloat16)
+            up_w = up_w.to(tl.bfloat16)
         gate += tl.dot(a, gate_w)
         up += tl.dot(a, up_w)
         a_ptrs += BLOCK_K * stride_ak
         gate_ptrs += BLOCK_K * stride_bk
         up_ptrs += BLOCK_K * stride_bk
+
+    if is_fp8:
+        scale_ptrs = scale_ptr + expert * stride_se + offs_n * stride_sn
+        gate *= tl.load(scale_ptrs)[None, :]
+        up *= tl.load(scale_ptrs + F * stride_sn)[None, :]
 
     gate = tl.minimum(gate, 7.0)
     up = tl.maximum(tl.minimum(up, 7.0), -7.0)
@@ -139,6 +156,7 @@ def _routed_gate_up_kernel(
 def _routed_down_kernel(
     a_ptr,
     b_ptr,
+    scale_ptr,
     c_ptr,
     route_weights_ptr,
     sorted_route_ids_ptr,
@@ -153,12 +171,15 @@ def _routed_down_kernel(
     stride_be,
     stride_bn,
     stride_bk,
+    stride_se,
+    stride_sn,
     stride_cm,
     stride_cn,
     BLOCK_M: tl.constexpr,
     BLOCK_N: tl.constexpr,
     BLOCK_K: tl.constexpr,
     GROUP_M: tl.constexpr,
+    is_fp8: tl.constexpr,
 ):
     """``C[route] = (A[route] @ down^T) * weight[route]`` in FP32. ``B`` is ``[experts, N, K]``."""
 
@@ -177,20 +198,47 @@ def _routed_down_kernel(
     for offset in range(0, K, BLOCK_K):
         a = tl.load(a_ptrs, mask=route_mask[:, None], other=0.0)
         weight = tl.load(b_ptrs)
+        if is_fp8:
+            weight = weight.to(tl.bfloat16)
         a_ptrs += BLOCK_K * stride_ak
         b_ptrs += BLOCK_K * stride_bk
         accumulator += tl.dot(a, weight)
+    if is_fp8:
+        accumulator *= tl.load(scale_ptr + expert * stride_se + offs_n * stride_sn)[None, :]
     accumulator *= tl.load(route_weights_ptr + offs_route, mask=route_mask, other=0.0)[:, None]
     c_ptrs = c_ptr + offs_route[:, None] * stride_cm + offs_n[None, :] * stride_cn
     tl.store(c_ptrs, accumulator, mask=route_mask[:, None])
 
 
-def routed_experts_supported(x: torch.Tensor, w_gate_up: torch.Tensor, w_down: torch.Tensor) -> bool:
-    """Whether :func:`routed_experts_bf16` can run these tensors."""
+def routed_experts_supported(
+    x: torch.Tensor,
+    w_gate_up: torch.Tensor,
+    w_down: torch.Tensor,
+    w_gate_up_scale: torch.Tensor | None = None,
+    w_down_scale: torch.Tensor | None = None,
+) -> bool:
+    """Whether :func:`routed_experts_bf16` or :func:`routed_experts_fp8` can run these tensors."""
 
-    if not HAS_TRITON or x.device.type != "cuda":
+    if not HAS_TRITON or x.device.type != "cuda" or x.dtype != torch.bfloat16:
         return False
-    if x.dtype != torch.bfloat16 or w_gate_up.dtype != torch.bfloat16 or w_down.dtype != torch.bfloat16:
+    if w_gate_up.dtype != w_down.dtype:
+        return False
+    if w_gate_up.dtype == torch.bfloat16:
+        if w_gate_up_scale is not None or w_down_scale is not None:
+            return False
+    elif w_gate_up.dtype == torch.float8_e4m3fn:
+        if (
+            w_gate_up_scale is None
+            or w_down_scale is None
+            or w_gate_up_scale.dtype != torch.float32
+            or w_down_scale.dtype != torch.float32
+            or w_gate_up_scale.device != x.device
+            or w_down_scale.device != x.device
+            or w_gate_up_scale.shape != w_gate_up.shape[:-1]
+            or w_down_scale.shape != w_down.shape[:-1]
+        ):
+            return False
+    else:
         return False
     if x.ndim != 3 or w_gate_up.ndim != 3 or w_down.ndim != 3:
         return False
@@ -207,6 +255,8 @@ def _launch(
     hidden: torch.Tensor,
     w_gate_up: torch.Tensor,
     w_down: torch.Tensor,
+    w_gate_up_scale: torch.Tensor | None,
+    w_down_scale: torch.Tensor | None,
     intermediate: torch.Tensor,
     routed: torch.Tensor,
     route_weights: torch.Tensor,
@@ -218,9 +268,13 @@ def _launch(
     block_n, block_k, down_block_n, down_block_k, num_warps, num_stages = tiles
     d_head, d_expert = hidden.shape[1], intermediate.shape[1]
     num_routes, capacity = routed.shape[0], sorted_ids.numel()
+    is_fp8 = w_gate_up.dtype == torch.float8_e4m3fn
+    gate_scale = w_gate_up_scale if is_fp8 else w_gate_up
+    down_scale = w_down_scale if is_fp8 else w_down
     _routed_gate_up_kernel[(triton.cdiv(capacity, _BLOCK_M) * triton.cdiv(d_expert, block_n),)](
         hidden,
         w_gate_up,
+        gate_scale,
         intermediate,
         sorted_ids,
         expert_ids,
@@ -234,6 +288,8 @@ def _launch(
         w_gate_up.stride(0),
         w_gate_up.stride(1),
         w_gate_up.stride(2),
+        gate_scale.stride(0) if is_fp8 else 0,
+        gate_scale.stride(1) if is_fp8 else 0,
         intermediate.stride(0),
         intermediate.stride(1),
         BLOCK_M=_BLOCK_M,
@@ -242,12 +298,14 @@ def _launch(
         GROUP_M=_GROUP_M,
         top_k=top_k,
         precise_exp=_HAS_PRECISE_EXP,
+        is_fp8=is_fp8,
         num_warps=num_warps,
         num_stages=num_stages,
     )
     _routed_down_kernel[(triton.cdiv(capacity, _BLOCK_M) * triton.cdiv(d_head, down_block_n),)](
         intermediate,
         w_down,
+        down_scale,
         routed,
         route_weights,
         sorted_ids,
@@ -262,35 +320,32 @@ def _launch(
         w_down.stride(0),
         w_down.stride(1),
         w_down.stride(2),
+        down_scale.stride(0) if is_fp8 else 0,
+        down_scale.stride(1) if is_fp8 else 0,
         routed.stride(0),
         routed.stride(1),
         BLOCK_M=_BLOCK_M,
         BLOCK_N=down_block_n,
         BLOCK_K=down_block_k,
         GROUP_M=_GROUP_M,
+        is_fp8=is_fp8,
         num_warps=num_warps,
         num_stages=num_stages,
     )
 
 
-def routed_experts_bf16(
+def _routed_experts(
     x: torch.Tensor,
     probabilities: torch.Tensor,
     indices: torch.Tensor,
     w_gate_up: torch.Tensor,
     w_down: torch.Tensor,
     *,
+    w_gate_up_scale: torch.Tensor | None = None,
+    w_down_scale: torch.Tensor | None = None,
     max_intermediate_bytes: int | None = None,
 ) -> torch.Tensor:
-    """Weighted sum of every token's routed experts.
-
-    ``x`` is ``[tokens, heads, D]`` BF16, ``probabilities`` / ``indices`` are
-    ``[heads, tokens, top_k]`` with head-local expert ids, ``w_gate_up`` is
-    ``[heads * experts, 2 * F, D]`` and ``w_down`` ``[heads * experts, D, F]``.
-    Returns ``[tokens, heads, D]`` BF16.
-    """
-
-    if not routed_experts_supported(x, w_gate_up, w_down):
+    if not routed_experts_supported(x, w_gate_up, w_down, w_gate_up_scale, w_down_scale):
         raise ValueError("unsupported MAGI-2 routed-expert tensors")
     num_tokens, num_heads, d_head = x.shape
     top_k = probabilities.shape[-1]
@@ -306,7 +361,7 @@ def routed_experts_bf16(
     limit = _MAX_INTERMEDIATE_BYTES if max_intermediate_bytes is None else max_intermediate_bytes
     chunk = max(1, min(num_tokens, limit // bytes_per_token))
 
-    cache_key = (x.device, d_head, d_expert)
+    cache_key = (x.device, d_head, d_expert, w_gate_up.dtype)
     candidates = _TILE_CANDIDATES
     resolved = _RESOLVED_TILES.get(cache_key)
     if resolved is not None:
@@ -332,6 +387,8 @@ def routed_experts_bf16(
                     hidden,
                     w_gate_up,
                     w_down,
+                    w_gate_up_scale,
+                    w_down_scale,
                     intermediate,
                     routed,
                     route_weights,
@@ -356,4 +413,56 @@ def routed_experts_bf16(
     return output
 
 
-__all__ = ["routed_experts_bf16", "routed_experts_supported"]
+def routed_experts_bf16(
+    x: torch.Tensor,
+    probabilities: torch.Tensor,
+    indices: torch.Tensor,
+    w_gate_up: torch.Tensor,
+    w_down: torch.Tensor,
+    *,
+    max_intermediate_bytes: int | None = None,
+) -> torch.Tensor:
+    """Weighted sum of every token's routed experts.
+
+    ``x`` is ``[tokens, heads, D]`` BF16, ``probabilities`` / ``indices`` are
+    ``[heads, tokens, top_k]`` with head-local expert ids, ``w_gate_up`` is
+    ``[heads * experts, 2 * F, D]`` and ``w_down`` ``[heads * experts, D, F]``.
+    Returns ``[tokens, heads, D]`` BF16.
+    """
+
+    return _routed_experts(
+        x,
+        probabilities,
+        indices,
+        w_gate_up,
+        w_down,
+        max_intermediate_bytes=max_intermediate_bytes,
+    )
+
+
+def routed_experts_fp8(
+    x: torch.Tensor,
+    probabilities: torch.Tensor,
+    indices: torch.Tensor,
+    w_gate_up: torch.Tensor,
+    w_down: torch.Tensor,
+    w_gate_up_scale: torch.Tensor,
+    w_down_scale: torch.Tensor,
+    *,
+    max_intermediate_bytes: int | None = None,
+) -> torch.Tensor:
+    """Weighted sum of every token's per-row FP8 routed experts with BF16 activations."""
+
+    return _routed_experts(
+        x,
+        probabilities,
+        indices,
+        w_gate_up,
+        w_down,
+        w_gate_up_scale=w_gate_up_scale,
+        w_down_scale=w_down_scale,
+        max_intermediate_bytes=max_intermediate_bytes,
+    )
+
+
+__all__ = ["routed_experts_bf16", "routed_experts_fp8", "routed_experts_supported"]
