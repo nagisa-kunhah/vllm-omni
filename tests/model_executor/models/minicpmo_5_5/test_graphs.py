@@ -345,3 +345,153 @@ def test_vision_graph_guards_grid_divisibility_and_casts_dtype():
     )
     out = encode_uniform_frames(full_model, frames4, torch.tensor([[4, 4]]), UnitGraphs("test", 1))
     assert out is not None and seen_dtypes == [torch.bfloat16]
+
+
+def test_prefill_graph_counters_and_missed_layouts_on_known_sequence(prefill_metadata, monkeypatch, mocker):
+    from vllm.forward_context import ForwardContext
+
+    from vllm_omni.model_executor.models.minicpmo_5_5.duplex import prefill
+
+    flash, gdn = prefill_metadata
+    caller, side = mocker.Mock(), mocker.Mock()
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda device: caller)
+    monkeypatch.setattr(torch.cuda, "Stream", lambda **kw: side)
+    monkeypatch.setattr(torch.cuda, "stream", lambda stream: nullcontext())
+    monkeypatch.setattr(torch.cuda, "graph_pool_handle", lambda: "pool0")
+    monkeypatch.setattr(torch.cuda, "CUDAGraph", lambda: mocker.Mock())
+    monkeypatch.setattr(torch.Tensor, "is_cuda", True)
+
+    ctx = ForwardContext(
+        no_compile_layers={},
+        attn_metadata={"flash": flash, "gdn": gdn},
+        slot_mapping={"flash": flash.slot_mapping},
+    )
+    monkeypatch.setattr(prefill, "get_forward_context", lambda: ctx)
+
+    graphs = prefill.PrefillGraphs(4096, limit=1)
+
+    def model(*, input_ids, positions, inputs_embeds):
+        return inputs_embeds + 1
+
+    embeds_48 = torch.zeros(48, 4)
+    pos_48 = torch.arange(48)
+
+    for _ in range(5):
+        graphs.run(model, embeds_48, pos_48, [24, 24])
+
+    for _ in range(3):
+        assert graphs.run(model, torch.zeros(1, 4), torch.arange(1), [1]) is None
+
+    long_flash = replace(
+        flash,
+        num_actual_tokens=300,
+        max_query_len=300,
+        query_start_loc=torch.tensor([0, 300]),
+        seq_lens=torch.tensor([300]),
+        block_table=torch.empty(1, 32),
+        slot_mapping=torch.arange(300),
+    )
+    long_gdn = replace(gdn, num_prefills=1, num_prefill_tokens=300, num_actual_tokens=300)
+    ctx.attn_metadata = {"flash": long_flash, "gdn": long_gdn}
+    ctx.slot_mapping = {"flash": long_flash.slot_mapping}
+    for _ in range(4):
+        assert graphs.run(model, torch.zeros(300, 4), torch.arange(300), [300]) is None
+
+    mixed_gdn = replace(gdn, num_prefills=1, num_decodes=1)
+    ctx.attn_metadata = {"flash": flash, "gdn": mixed_gdn}
+    ctx.slot_mapping = {"flash": flash.slot_mapping}
+    for _ in range(2):
+        assert graphs.run(model, embeds_48, pos_48, [24, 24]) is None
+
+    alt_flash = replace(
+        flash,
+        num_actual_tokens=32,
+        max_query_len=16,
+        query_start_loc=torch.tensor([0, 16, 32]),
+        slot_mapping=torch.arange(32),
+    )
+    alt_gdn = replace(gdn, num_prefill_tokens=32, num_actual_tokens=32)
+    ctx.attn_metadata = {"flash": alt_flash, "gdn": alt_gdn}
+    ctx.slot_mapping = {"flash": alt_flash.slot_mapping}
+    for _ in range(2):
+        graphs.run(model, torch.zeros(32, 4), torch.arange(32), [16, 16])
+
+    stats = graphs.stats()
+    assert stats["warmups"] == 2
+    assert stats["warmup_first"] == 1
+    assert stats["warmup_second"] == 1
+    assert stats["captures"] == 1
+    assert stats["replays"] == 2
+    assert stats["cached_graphs"] == 1
+    assert stats["eager_fallbacks_by_reason"] == {
+        "single_token": 3,
+        "query_len_too_long": 4,
+        "gdn_mixed_decode_or_spec": 2,
+        "cache_limit_reached": 2,
+    }
+    assert stats["eager_fallbacks_total"] == 11
+    assert stats["replays"] + stats["warmups"] + stats["captures"] + stats["eager_fallbacks_total"] == 16
+    top = stats["most_frequent_missed_layout"]
+    assert top == {
+        "reason": "query_len_too_long",
+        "layout": {
+            "tokens": 300,
+            "batch": 1,
+            "lengths": (300,),
+            "max_query_len": 300,
+            "block_table_shape": (1, 32),
+        },
+        "count": 4,
+    }
+    assert [(m["reason"], m["count"]) for m in stats["missed_layouts"]] == [
+        ("query_len_too_long", 4),
+        ("gdn_mixed_decode_or_spec", 2),
+        ("cache_limit_reached", 2),
+    ]
+
+    graphs.reset_stats()
+    reset = graphs.stats()
+    assert reset["replays"] == reset["warmups"] == reset["captures"] == reset["eager_fallbacks_total"] == 0
+    assert reset["cached_graphs"] == 1
+    assert reset["most_frequent_missed_layout"] is None
+
+
+def test_prefill_graph_records_cpu_metadata_field_names(prefill_metadata, monkeypatch):
+    from vllm_omni.model_executor.models.minicpmo_5_5.duplex import prefill
+
+    flash, gdn = prefill_metadata
+
+    class FakeCudaTensor(torch.Tensor):
+        @property
+        def is_cuda(self):
+            return True
+
+    def to_fake_cuda(t: torch.Tensor) -> torch.Tensor:
+        return t.as_subclass(FakeCudaTensor)
+
+    cuda_flash = replace(
+        flash,
+        query_start_loc=to_fake_cuda(flash.query_start_loc),
+        seq_lens=flash.seq_lens,
+        block_table=to_fake_cuda(flash.block_table),
+        slot_mapping=to_fake_cuda(flash.slot_mapping),
+    )
+    ctx = SimpleNamespace(
+        attn_metadata={"flash": cuda_flash, "gdn": gdn},
+        slot_mapping={"flash": cuda_flash.slot_mapping},
+        dp_metadata=None,
+        ubatch_slices=None,
+        is_padding=None,
+    )
+    monkeypatch.setattr(prefill, "get_forward_context", lambda: ctx)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+
+    graphs = prefill.PrefillGraphs(4096)
+    embeds = to_fake_cuda(torch.zeros(48, 4))
+    positions = to_fake_cuda(torch.arange(48))
+    assert graphs.run(None, embeds, positions, [24, 24]) is None
+    stats = graphs.stats()
+    assert stats["eager_fallbacks_by_reason"] == {"cpu_metadata_tensor": 1}
+    assert stats["cpu_metadata_fields"] == {"FlashAttentionMetadata.seq_lens": 1}
+    assert stats["most_frequent_missed_layout"]["reason"] == "cpu_metadata_tensor"
