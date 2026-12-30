@@ -1,0 +1,28 @@
+{
+  "mode": "direct",
+  "selected": [
+    2,
+    2
+  ],
+  "captures": 120,
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+  "cuda": "13.2",
+  "python": "3.14.11",
+  "versions": {
+    "flashinfer-python": "0.7.6.post1",
+    "vllm": "0.36.0",
+    "triton": "3.8.0",
+    "torch": "2.14.0+cu132",
+    "transformers": "5.27.0",
+    "numpy": "2.4.6"
+  },
+  "vllm_commit": "g770a0d5ea",
+  "seed": 0,
+  "checkpoint": "openbmb/MiniCPM-o-5_5@360ce87c6f5b6d88a0744d1cf1c5e267f2ca91be",
+  "sha256": {
+    "extra.py": "afe94b591430818a74768bb52de3f465d9a882ae13e25bb4bc2a55e24d903a20",
+    "direct.py": "6b6ee997d5424531fb6ca007e9745b915ed4fb56bb5f2616f404fcaca570be96",
+    "thinker/config.json": "a1a9a78e3c757db2e8ec66acb9cb756b7ba3eef38548b2c0213b7c7c4e5021e6",
+    "/usr/local/lib/python3.14/dist-packages/vllm/model_executor/layers/fused_moe/experts/flashinfer_cutlass_moe.py": "b4b1b06f17b9c41864d214cee9233dbce42ebeed42a8c5c6a0cdab85e96efd92"
+  }
+}

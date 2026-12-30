@@ -1,0 +1,9 @@
+base 46.20565
+void tensorrt_llm::kernels::cutlass_kernels::fusedBuildExpertMapsSortFirstTokenKernel<32, 160 3.313768749999997
+void tensorrt_llm::kernels::cutlass_kernels::expandInputRowsKernel<__nv_bfloat16, __nv_bf 160 1.5339937499999994
+void fused_moe::run_global<fused_moe::Fused_Moe_Kernel_sm80<cutlass::bfloat16_t, cutlass: 160 24.693006250000018
+_ZN7cutlass6KernelINS_4gemm6kernel9MoeFCGemmINS1_11threadblock13MmaMultistageINS1_9GemmSh 160 13.32708749999999
+void tensorrt_llm::kernels::cutlass_kernels::finalizeMoeRoutingKernel<__nv_bfloat16, __nv 160 3.337793749999998
+direct 34.01503125
+gate_up 160 22.100975
+down_reduce 160 11.914056249999998
