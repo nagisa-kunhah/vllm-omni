@@ -1,0 +1,139 @@
+{
+  "mode": "eager_ref",
+  "init_s": 67.38,
+  "t_ready": 1798660735.6201742,
+  "windows": {
+    "ref_278": [
+      1798660735.62021,
+      1798660738.8950953
+    ],
+    "tools_793": [
+      1798660738.8951454,
+      1798660742.7467358
+    ]
+  },
+  "ref_sessions": [
+    {
+      "unit_latencies_ms": [
+        286.83,
+        120.7,
+        113.32
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    },
+    {
+      "unit_latencies_ms": [
+        97.44,
+        84.21,
+        83.74
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    },
+    {
+      "unit_latencies_ms": [
+        90.81,
+        86.8,
+        86.73
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    },
+    {
+      "unit_latencies_ms": [
+        195.18,
+        162.79,
+        89.12
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    }
+  ],
+  "tool_sessions": [
+    {
+      "unit_latencies_ms": [
+        190.51,
+        130.89,
+        129.51
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    },
+    {
+      "unit_latencies_ms": [
+        138.21,
+        129.38,
+        127.02
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    },
+    {
+      "unit_latencies_ms": [
+        135.0,
+        128.6,
+        127.22
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    },
+    {
+      "unit_latencies_ms": [
+        268.45,
+        203.42,
+        129.64
+      ],
+      "event_types": {
+        "response.listen": 3,
+        "conversation.item.added": 1,
+        "conversation.item.created": 1,
+        "input_audio_buffer.committed": 1,
+        "conversation.item.done": 1
+      },
+      "errors": []
+    }
+  ]
+}
