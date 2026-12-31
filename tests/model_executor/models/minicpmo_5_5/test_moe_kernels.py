@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -131,59 +132,164 @@ def test_small_batch_eligibility_rejects_large_batch_and_unsupported_configs() -
     assert not is_small_batch_bf16_moe_eligible(out_ok, x_ok.float(), w1, w2, w_ok, ids_ok)
 
 
-@CUDA_TRITON
-def test_install_small_batch_bf16_moe_dispatches_and_falls_back() -> None:
-    fallback_calls: list[int] = []
-
-    class FlashInferExperts:
-        def __init__(self, *, weight_quant_dtype=None, tp_size=1):
-            self.quant_config = SimpleNamespace(weight_quant_dtype=weight_quant_dtype)
-            self.tp_size = tp_size
-            self.ep_size = 1
-            self.out_dtype = torch.bfloat16
-            self.use_deepseek_fp8_block_scale = False
-            self.gemm1_clamp_limit = None
-            self.gemm1_alpha = None
-            self.gemm1_beta = None
-
-        def apply(self, output, hidden_states, *args):
-            fallback_calls.append(hidden_states.shape[0])
-            output.fill_(7.0)
-
-    class _FakeMoELayer(nn.Module):
-        def __init__(self, experts):
+@pytest.mark.skipif(not HAS_TRITON, reason="Triton is required")
+def test_install_small_batch_bf16_moe_warns_when_zero_layers_wrapped(caplog: pytest.LogCaptureFixture) -> None:
+    class _EmptyKernelMoELayer(nn.Module):
+        def __init__(self) -> None:
             super().__init__()
-            self.quant_method = SimpleNamespace(moe_kernel=SimpleNamespace(experts=experts))
+            self.quant_method = SimpleNamespace(moe_kernel=None)
 
-    eligible_experts = FlashInferExperts()
-    quantized_experts = FlashInferExperts(weight_quant_dtype=torch.float8_e4m3fn)
-    tp2_experts = FlashInferExperts(tp_size=2)
-    model = nn.Sequential(
-        _FakeMoELayer(eligible_experts),
-        _FakeMoELayer(quantized_experts),
-        _FakeMoELayer(tp2_experts),
+    class _LegacyAttrMoELayer(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.quant_method = SimpleNamespace(moe_kernel=SimpleNamespace(experts=object()))
+
+    model = nn.Sequential(_EmptyKernelMoELayer(), _LegacyAttrMoELayer())
+    with caplog.at_level(logging.WARNING):
+        wrapped = install_small_batch_bf16_moe(model, max_tokens=2)
+
+    assert wrapped == 0
+    assert model._small_batch_bf16_moe_stats["wrapped_layers"] == 0
+    assert any("wrapped 0 layers" in record.getMessage() for record in caplog.records)
+
+
+class _FakeFlashInferExperts:
+    def __init__(self, fallback_calls: list[int], *, weight_quant_dtype=None, tp_size=1):
+        self._fallback_calls = fallback_calls
+        self.quant_config = SimpleNamespace(weight_quant_dtype=weight_quant_dtype)
+        self.tp_size = tp_size
+        self.ep_size = 1
+        self.out_dtype = torch.bfloat16
+        self.use_deepseek_fp8_block_scale = False
+        self.gemm1_clamp_limit = None
+        self.gemm1_alpha = None
+        self.gemm1_beta = None
+
+    def apply(self, output, hidden_states, *args):
+        self._fallback_calls.append(hidden_states.shape[0])
+        output.fill_(7.0)
+
+
+_FakeFlashInferExperts.__name__ = "FlashInferExperts"
+
+
+class _LazyMoEQuantMethod:
+    def __init__(self, experts_factory) -> None:
+        self.moe_kernel = None
+        self._experts_factory = experts_factory
+
+    def process_weights_after_loading(self) -> None:
+        self.moe_kernel = SimpleNamespace(fused_experts=self._experts_factory())
+
+
+class _LazyMoELayer(nn.Module):
+    def __init__(self, experts_factory) -> None:
+        super().__init__()
+        self.quant_method = _LazyMoEQuantMethod(experts_factory)
+
+
+@CUDA_TRITON
+def test_install_small_batch_bf16_moe_populates_fused_experts_and_dispatches(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fallback_calls: list[int] = []
+    eligible_experts = _FakeFlashInferExperts(fallback_calls)
+    quantized_experts = _FakeFlashInferExperts(fallback_calls, weight_quant_dtype=torch.float8_e4m3fn)
+    tp2_experts = _FakeFlashInferExperts(fallback_calls, tp_size=2)
+    language_model = nn.Sequential(
+        _LazyMoELayer(lambda: eligible_experts),
+        _LazyMoELayer(lambda: quantized_experts),
+        _LazyMoELayer(lambda: tp2_experts),
     )
 
-    assert install_small_batch_bf16_moe(model, max_tokens=2) == 1
-    assert install_small_batch_bf16_moe(model, max_tokens=2) == 0
+    with caplog.at_level(logging.WARNING):
+        assert install_small_batch_bf16_moe(language_model, max_tokens=2) == 0
+    assert language_model._small_batch_bf16_moe_stats["wrapped_layers"] == 0
+    assert any("wrapped 0 layers" in record.getMessage() for record in caplog.records)
+
+    for layer in language_model:
+        layer.quant_method.process_weights_after_loading()
+        assert not hasattr(layer.quant_method.moe_kernel, "experts")
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        assert install_small_batch_bf16_moe(language_model, max_tokens=2) == 1
+    assert language_model._small_batch_bf16_moe_stats["wrapped_layers"] == 1
+    assert not any("wrapped 0 layers" in record.getMessage() for record in caplog.records)
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        assert install_small_batch_bf16_moe(language_model, max_tokens=2) == 0
+    assert language_model._small_batch_bf16_moe_stats["wrapped_layers"] == 1
+    assert not any("wrapped 0 layers" in record.getMessage() for record in caplog.records)
 
     device = torch.device("cuda")
     w1 = torch.randn((16, 64, 128), device=device, dtype=torch.bfloat16) * 0.05
     w2 = torch.randn((16, 128, 32), device=device, dtype=torch.bfloat16) * 0.05
     act = SimpleNamespace(name="SILU")
 
-    x2 = torch.randn((2, 128), device=device, dtype=torch.bfloat16) * 0.1
-    out2 = torch.empty_like(x2)
-    ids2 = torch.stack([torch.randperm(16, device=device)[:8] for _ in range(2)]).to(torch.int32)
-    w2_scales = torch.randn((2, 8), device=device, dtype=torch.float32).softmax(dim=-1)
-    eligible_experts.apply(out2, x2, w1, w2, w2_scales, ids2, act, 16, None, None, None, None, None, None, False)
+    for batch_size in (1, 2):
+        x = torch.randn((batch_size, 128), device=device, dtype=torch.bfloat16) * 0.1
+        out = torch.empty_like(x)
+        ids = torch.stack([torch.randperm(16, device=device)[:8] for _ in range(batch_size)]).to(torch.int32)
+        scales = torch.randn((batch_size, 8), device=device, dtype=torch.float32).softmax(dim=-1)
+        eligible_experts.apply(out, x, w1, w2, scales, ids, act, 16, None, None, None, None, None, None, False)
+        torch.testing.assert_close(out, _reference_bf16_routed_experts(x, w1, w2, ids, scales), atol=2e-3, rtol=2e-2)
     assert fallback_calls == []
-    torch.testing.assert_close(out2, _reference_bf16_routed_experts(x2, w1, w2, ids2, w2_scales), atol=2e-3, rtol=2e-2)
+    assert language_model._small_batch_bf16_moe_stats["fast_path_calls"] == 2
+    assert language_model._small_batch_bf16_moe_stats["fallback_calls"] == 0
 
-    x4 = torch.randn((4, 128), device=device, dtype=torch.bfloat16) * 0.1
-    out4 = torch.empty_like(x4)
-    ids4 = torch.zeros((4, 8), device=device, dtype=torch.int32)
-    w4_scales = torch.ones((4, 8), device=device, dtype=torch.float32)
-    eligible_experts.apply(out4, x4, w1, w2, w4_scales, ids4, act, 16, None, None, None, None, None, None, False)
-    assert fallback_calls == [4]
-    assert torch.all(out4 == 7.0)
+    for batch_size in (3, 4):
+        x = torch.randn((batch_size, 128), device=device, dtype=torch.bfloat16) * 0.1
+        out = torch.empty_like(x)
+        ids = torch.zeros((batch_size, 8), device=device, dtype=torch.int32)
+        scales = torch.ones((batch_size, 8), device=device, dtype=torch.float32)
+        eligible_experts.apply(out, x, w1, w2, scales, ids, act, 16, None, None, None, None, None, None, False)
+        assert torch.all(out == 7.0)
+    assert fallback_calls == [3, 4]
+    assert language_model._small_batch_bf16_moe_stats["fast_path_calls"] == 2
+    assert language_model._small_batch_bf16_moe_stats["fallback_calls"] == 2
+
+
+@pytest.mark.skipif(not HAS_TRITON, reason="Triton is required")
+def test_thinker_process_weights_after_loading_installs_fast_path(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    try:
+        from vllm_omni.model_executor.models.minicpmo_5_5.thinker import (
+            MiniCPMO55OmniForConditionalGeneration,
+        )
+    except ImportError as exc:
+        pytest.skip(f"thinker import requires newer vLLM runtime: {exc}")
+
+    fallback_calls: list[int] = []
+    eligible_experts = _FakeFlashInferExperts(fallback_calls)
+    language_model = nn.Sequential(_LazyMoELayer(lambda: eligible_experts))
+    cleared: list[bool] = []
+    fake_model = SimpleNamespace(
+        vllm_config=SimpleNamespace(
+            additional_config={
+                "minicpmo_small_batch_bf16_moe": True,
+                "minicpmo_small_batch_bf16_moe_max_tokens": 2,
+            }
+        ),
+        thinker=SimpleNamespace(language_model=language_model),
+        _minicpmo45_duplex_data_plane_helper=SimpleNamespace(clear_weight_caches=lambda: cleared.append(True)),
+        _small_batch_bf16_moe_layers=0,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        MiniCPMO55OmniForConditionalGeneration.process_weights_after_loading(fake_model)
+    assert fake_model._small_batch_bf16_moe_layers == 0
+    assert any("wrapped 0 layers" in record.getMessage() for record in caplog.records)
+
+    language_model[0].quant_method.process_weights_after_loading()
+    assert not hasattr(language_model[0].quant_method.moe_kernel, "experts")
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        MiniCPMO55OmniForConditionalGeneration.process_weights_after_loading(fake_model)
+    assert fake_model._small_batch_bf16_moe_layers == 1
+    assert language_model._small_batch_bf16_moe_stats["wrapped_layers"] == 1
+    assert len(cleared) == 2
+    assert not any("wrapped 0 layers" in record.getMessage() for record in caplog.records)

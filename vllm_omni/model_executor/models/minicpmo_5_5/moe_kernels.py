@@ -215,13 +215,27 @@ def install_small_batch_bf16_moe(
 ) -> int:
     """Wrap eligible TP1/EP1 BF16 FlashInferExperts layers on ``language_model``."""
     if not HAS_TRITON or max_tokens < 1:
+        logger.warning(
+            "MiniCPM-o 5.5 small-batch BF16 MoE fast path wrapped 0 layers "
+            "(has_triton=%s, max_tokens=%d); opt-in fast path is inactive.",
+            HAS_TRITON,
+            max_tokens,
+        )
         return 0
+    stats = getattr(language_model, "_small_batch_bf16_moe_stats", None)
+    if not isinstance(stats, dict):
+        stats = {"wrapped_layers": 0, "fast_path_calls": 0, "fallback_calls": 0}
+        language_model._small_batch_bf16_moe_stats = stats
     wrapped = 0
+    already_wrapped = 0
     for module in language_model.modules():
         quant_method = getattr(module, "quant_method", None)
         moe_kernel = getattr(quant_method, "moe_kernel", None)
-        experts = getattr(moe_kernel, "experts", None)
-        if experts is None or getattr(experts, "_omni_small_batch_bf16_moe_wrapped", False):
+        experts = getattr(moe_kernel, "fused_experts", None)
+        if experts is None:
+            continue
+        if getattr(experts, "_omni_small_batch_bf16_moe_wrapped", False):
+            already_wrapped += 1
             continue
         if not _is_unquantized_tp1_flashinfer_experts(experts):
             continue
@@ -269,6 +283,7 @@ def install_small_batch_bf16_moe(
                         activation_name=act_name,
                     )
                 ):
+                    stats["fast_path_calls"] += 1
                     small_batch_bf16_routed_experts(
                         hidden_states,
                         w1,
@@ -280,6 +295,7 @@ def install_small_batch_bf16_moe(
                         down_rows=down_rows,
                     )
                     return None
+                stats["fallback_calls"] += 1
                 return fallback_apply(
                     output,
                     hidden_states,
@@ -303,10 +319,17 @@ def install_small_batch_bf16_moe(
         experts.apply = _make_wrapped(experts, orig_apply)
         experts._omni_small_batch_bf16_moe_wrapped = True
         wrapped += 1
+    stats["wrapped_layers"] = wrapped + already_wrapped
     if wrapped:
         logger.info(
             "Enabled MiniCPM-o 5.5 small-batch BF16 MoE fast path on %d layers (max_tokens=%d).",
             wrapped,
+            max_tokens,
+        )
+    elif already_wrapped == 0:
+        logger.warning(
+            "MiniCPM-o 5.5 small-batch BF16 MoE fast path wrapped 0 layers (max_tokens=%d); "
+            "opt-in fast path is inactive.",
             max_tokens,
         )
     return wrapped
