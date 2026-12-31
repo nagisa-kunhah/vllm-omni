@@ -13,6 +13,11 @@ from vllm.v1.attention.backends.gdn_attn import GDNAttentionMetadata
 
 from ..graphs import UnitGraphs
 
+DEFAULT_MAX_QUERY_LEN = 1024
+DEFAULT_MAX_BATCH = 8
+DEFAULT_MAX_TOKENS = 2048
+DEFAULT_GRAPH_LIMIT = 24
+
 
 @dataclass(frozen=True)
 class PrefillLayout:
@@ -48,17 +53,27 @@ def _extract_layout(groups, tokens: int, lengths: tuple[int, ...]) -> PrefillLay
     )
 
 
-def _prefill_ineligibility_reason(groups, tokens, lengths=()) -> str | None:
+def _prefill_ineligibility_reason(
+    groups,
+    tokens,
+    lengths=(),
+    *,
+    max_query_len: int = DEFAULT_MAX_QUERY_LEN,
+    max_batch: int = DEFAULT_MAX_BATCH,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+) -> str | None:
     flash = next((g for g in groups if isinstance(g, FlashAttentionMetadata)), None)
     if flash is None:
         return "no_flash_metadata"
     if flash.max_query_len <= 1:
         return "query_len_too_short"
-    if flash.max_query_len > 256:
+    if flash.max_query_len > max_query_len:
         return "query_len_too_long"
     batch = flash.seq_lens.numel()
-    if not 1 <= batch <= 8:
+    if not 1 <= batch <= max_batch:
         return "batch_out_of_range"
+    if tokens > max_tokens:
+        return "tokens_too_many"
     if batch * flash.max_query_len != tokens:
         if len(lengths) != batch:
             return "unequal_lengths_missing_counts"
@@ -112,15 +127,44 @@ def _prefill_ineligibility_reason(groups, tokens, lengths=()) -> str | None:
     return None
 
 
-def _eligible_prefill(groups, tokens, lengths=()):
-    return _prefill_ineligibility_reason(groups, tokens, lengths) is None
+def _eligible_prefill(
+    groups,
+    tokens,
+    lengths=(),
+    *,
+    max_query_len: int = DEFAULT_MAX_QUERY_LEN,
+    max_batch: int = DEFAULT_MAX_BATCH,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+):
+    return (
+        _prefill_ineligibility_reason(
+            groups,
+            tokens,
+            lengths,
+            max_query_len=max_query_len,
+            max_batch=max_batch,
+            max_tokens=max_tokens,
+        )
+        is None
+    )
 
 
 class PrefillGraphs:
     """Specialize to a batch layout, never to a request, context length, or cache slot."""
 
-    def __init__(self, max_model_len, limit: int = 24):
+    def __init__(
+        self,
+        max_model_len,
+        limit: int = DEFAULT_GRAPH_LIMIT,
+        *,
+        max_query_len: int = DEFAULT_MAX_QUERY_LEN,
+        max_batch: int = DEFAULT_MAX_BATCH,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+    ):
         self.max_model_len = max_model_len
+        self.max_query_len = min(max_query_len, max_model_len) if max_model_len else max_query_len
+        self.max_batch = max_batch
+        self.max_tokens = max_tokens
         self.graphs = UnitGraphs("hybrid prefill", limit)
         self._eager_fallbacks: Counter[str] = Counter()
         self._missed_layouts: Counter[tuple[str, PrefillLayout]] = Counter()
@@ -204,7 +248,14 @@ class PrefillGraphs:
             return None
         groups = list({id(g): g for g in meta.values()}.values())
         layout_info = _extract_layout(groups, tokens, lengths)
-        reason = _prefill_ineligibility_reason(groups, tokens, lengths)
+        reason = _prefill_ineligibility_reason(
+            groups,
+            tokens,
+            lengths,
+            max_query_len=self.max_query_len,
+            max_batch=self.max_batch,
+            max_tokens=self.max_tokens,
+        )
         if reason is not None:
             self._record_fallback(reason, layout_info)
             return None

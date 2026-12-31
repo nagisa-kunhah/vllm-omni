@@ -385,18 +385,18 @@ def test_prefill_graph_counters_and_missed_layouts_on_known_sequence(prefill_met
 
     long_flash = replace(
         flash,
-        num_actual_tokens=300,
-        max_query_len=300,
-        query_start_loc=torch.tensor([0, 300]),
-        seq_lens=torch.tensor([300]),
+        num_actual_tokens=1025,
+        max_query_len=1025,
+        query_start_loc=torch.tensor([0, 1025]),
+        seq_lens=torch.tensor([1025]),
         block_table=torch.empty(1, 32),
-        slot_mapping=torch.arange(300),
+        slot_mapping=torch.arange(1025),
     )
-    long_gdn = replace(gdn, num_prefills=1, num_prefill_tokens=300, num_actual_tokens=300)
+    long_gdn = replace(gdn, num_prefills=1, num_prefill_tokens=1025, num_actual_tokens=1025)
     ctx.attn_metadata = {"flash": long_flash, "gdn": long_gdn}
     ctx.slot_mapping = {"flash": long_flash.slot_mapping}
     for _ in range(4):
-        assert graphs.run(model, torch.zeros(300, 4), torch.arange(300), [300]) is None
+        assert graphs.run(model, torch.zeros(1025, 4), torch.arange(1025), [1025]) is None
 
     mixed_gdn = replace(gdn, num_prefills=1, num_decodes=1)
     ctx.attn_metadata = {"flash": flash, "gdn": mixed_gdn}
@@ -436,10 +436,10 @@ def test_prefill_graph_counters_and_missed_layouts_on_known_sequence(prefill_met
     assert top == {
         "reason": "query_len_too_long",
         "layout": {
-            "tokens": 300,
+            "tokens": 1025,
             "batch": 1,
-            "lengths": (300,),
-            "max_query_len": 300,
+            "lengths": (1025,),
+            "max_query_len": 1025,
             "block_table_shape": (1, 32),
         },
         "count": 4,
@@ -495,3 +495,55 @@ def test_prefill_graph_records_cpu_metadata_field_names(prefill_metadata, monkey
     assert stats["eager_fallbacks_by_reason"] == {"cpu_metadata_tensor": 1}
     assert stats["cpu_metadata_fields"] == {"FlashAttentionMetadata.seq_lens": 1}
     assert stats["most_frequent_missed_layout"]["reason"] == "cpu_metadata_tensor"
+
+
+def test_prefill_graph_accelerates_opening_query_lens_and_guards_total_tokens(prefill_metadata):
+    from vllm_omni.model_executor.models.minicpmo_5_5.duplex.prefill import (
+        DEFAULT_MAX_QUERY_LEN,
+        DEFAULT_MAX_TOKENS,
+        PrefillGraphs,
+        _prefill_ineligibility_reason,
+    )
+
+    flash, gdn = prefill_metadata
+    assert DEFAULT_MAX_QUERY_LEN == 1024
+    assert DEFAULT_MAX_TOKENS == 2048
+    assert PrefillGraphs(256).max_query_len == 256
+    assert PrefillGraphs(32768).max_query_len == 1024
+
+    for qlen in (278, 793, 1024):
+        f = replace(
+            flash,
+            num_actual_tokens=qlen,
+            max_query_len=qlen,
+            query_start_loc=torch.tensor([0, qlen]),
+            seq_lens=torch.tensor([qlen]),
+            block_table=torch.empty(1, 32),
+            slot_mapping=torch.arange(qlen),
+        )
+        g = replace(gdn, num_prefills=1, num_prefill_tokens=qlen, num_actual_tokens=qlen)
+        assert _prefill_ineligibility_reason([f, g], qlen, (qlen,)) is None
+
+    too_long_f = replace(
+        flash,
+        num_actual_tokens=1025,
+        max_query_len=1025,
+        query_start_loc=torch.tensor([0, 1025]),
+        seq_lens=torch.tensor([1025]),
+        block_table=torch.empty(1, 32),
+        slot_mapping=torch.arange(1025),
+    )
+    too_long_g = replace(gdn, num_prefills=1, num_prefill_tokens=1025, num_actual_tokens=1025)
+    assert _prefill_ineligibility_reason([too_long_f, too_long_g], 1025, (1025,)) == "query_len_too_long"
+
+    too_many_f = replace(
+        flash,
+        num_actual_tokens=2400,
+        max_query_len=600,
+        query_start_loc=torch.tensor([0, 600, 1200, 1800, 2400]),
+        seq_lens=torch.tensor([600, 600, 600, 600]),
+        block_table=torch.empty(4, 32),
+        slot_mapping=torch.arange(2400),
+    )
+    too_many_g = replace(gdn, num_prefills=4, num_prefill_tokens=2400, num_actual_tokens=2400)
+    assert _prefill_ineligibility_reason([too_many_f, too_many_g], 2400, (600, 600, 600, 600)) == "tokens_too_many"
