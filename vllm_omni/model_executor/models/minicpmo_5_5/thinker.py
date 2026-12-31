@@ -207,6 +207,7 @@ class MiniCPMO55OmniForConditionalGeneration(MiniCPMO45OmniForConditionalGenerat
         self._emits_downstream_latent = bool(getattr(mc, "has_downstream_stages", False))
         self.omni_pooler_payload_include_hidden = self._emits_downstream_latent
         self.thinker = DuplexThinker(vllm_config=vllm_config, prefix=prefix)
+        self._small_batch_bf16_moe_layers = 0
         self.make_empty_intermediate_tensors = self.thinker.make_empty_intermediate_tensors
         self._prefill_graphs = None
         self._sampling_graphs = None
@@ -295,6 +296,14 @@ class MiniCPMO55OmniForConditionalGeneration(MiniCPMO45OmniForConditionalGenerat
         helper = getattr(self, "_minicpmo45_duplex_data_plane_helper", None)
         if helper is not None:
             helper.clear_weight_caches()
+        additional_config = self.vllm_config.additional_config or {}
+        if additional_config.get("minicpmo_small_batch_bf16_moe", False):
+            from .moe_kernels import DEFAULT_MAX_TOKENS, install_small_batch_bf16_moe
+
+            max_tokens = int(additional_config.get("minicpmo_small_batch_bf16_moe_max_tokens", DEFAULT_MAX_TOKENS))
+            self._small_batch_bf16_moe_layers = install_small_batch_bf16_moe(
+                self.thinker.language_model, max_tokens=max_tokens
+            )
 
     def preprocess(self, input_ids, input_embeds=None, **kwargs):
         duplex = kwargs.get("duplex")
